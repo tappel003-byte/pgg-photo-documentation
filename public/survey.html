@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
 <title>PGG</title>
 <!-- Visible on home so Tim can verify every phone updated before storage lockdown. -->
-<meta name="pgg-app-version" content="2026.10.23-plan1" />
+<meta name="pgg-app-version" content="2026.12.15-delete1" />
 <link rel="manifest" href="/manifest-pgg.webmanifest?v=pgg-7" />
 <meta name="theme-color" content="#8b5e34" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -701,7 +701,7 @@
         <p id="updateAppHint" class="update-app-hint" hidden>Tap Update, then swipe the app out and open it again.</p>
       </div>
     </div>
-    <p id="homeAppVersion" class="home-app-version" aria-label="App version">App 2026.10.23-plan1</p>
+    <p id="homeAppVersion" class="home-app-version" aria-label="App version">App 2026.12.15-delete1</p>
   </div>
 
 
@@ -1581,7 +1581,7 @@ function updateAppHeight() {
 function goHome() {
   closeSheets();
   const leaving = project;
-  if (leaving) { saveProject(); }
+  if (leaving) { save(); } // persist only; just opening a job must not mark it 'Changes since sync'
   project = null;
   ui.selectedPinId = null;
   ui.undo = [];
@@ -1623,7 +1623,7 @@ function renderHome() {
       // Sync → ✓ when synced → Delete (never "Sync to delete"; delete only after sync).
       const rowActions = canTrash
         ? `<span class="ri-synced" title="Synced to office" aria-label="Synced">✓</span><button type="button" class="ri-move" onclick="event.stopPropagation();moveProjectToTrash('${p.id}')">Delete</button>`
-        : `<button type="button" class="ri-move" onclick="event.stopPropagation();syncProjectFromHome('${p.id}')" title="Sync this job to office before you can delete it">Sync</button>`;
+        : `<button type="button" class="ri-move" onclick="event.stopPropagation();syncProjectFromHome('${p.id}')" title="Sync this job to office">Sync</button><button type="button" class="ri-move" onclick="event.stopPropagation();moveProjectToTrash('${p.id}')">Delete</button>`;
       return `
         <div class="recent-item">
           <div class="ri-body" onclick="openProject('${p.id}')">
@@ -1708,14 +1708,18 @@ async function syncProjectFromHome(id) {
   await runOfficeSyncUpload({ silent: false, projectRef: proj });
   renderHome();
 }
+/** Delete is always allowed; a job that is not Fully synced gets a plain warning first. */
+function confirmMoveToTrash(proj) {
+  const name = proj.address || 'this project';
+  if (!isFullySyncedToOffice(proj)) {
+    return confirm('"' + name + '" does not look fully synced.\n\nDelete anyway?\n\nIt goes to Trash and you can restore it for 30 days.');
+  }
+  return confirm('Move "' + name + '" to trash?\n\nIt will be deleted forever after 30 days. You can restore it before then.');
+}
 function moveProjectToTrash(id) {
   const proj = (store.projects||[]).find(p => p.id === id);
   if (!proj) return;
-  if (!isFullySyncedToOffice(proj)) {
-    toast('Sync to office first — delete only when Fully synced');
-    return;
-  }
-  if (!confirm('Move "' + (proj.address || 'this project') + '" to trash?\n\nIt will be deleted forever after 30 days. You can restore it before then.')) return;
+  if (!confirmMoveToTrash(proj)) return;
   proj.deletedAt = Date.now();
   store.trash = store.trash || [];
   store.trash.push(proj);
@@ -1737,14 +1741,7 @@ function restoreProject(id) {
 function deleteProjectForever(id) {
   const proj = (store.trash||[]).find(p => p.id === id);
   if (!proj) return;
-  // Never permanently delete work that was not fully synced to office staging.
-  if (!isFullySyncedToOffice(proj)) {
-    alert(
-      '"' + (proj.address || 'This project') + '" is not fully synced to office.\n\n' +
-      'Restore it, Sync to office, then delete. Unsynced work cannot be deleted.'
-    );
-    return;
-  }
+  if (!isFullySyncedToOffice(proj)) { confirmPermanentDelete(id); return; }
   const status = exportStatus(proj);
   if (status.state !== 'ok') {
     const reason = status.state === 'none' ? 'has never been exported' : 'has changes since it was last exported';
@@ -1762,11 +1759,8 @@ function deleteProjectForever(id) {
 function confirmPermanentDelete(id) {
   const proj = (store.trash||[]).find(p => p.id === id);
   if (!proj) return;
-  if (!isFullySyncedToOffice(proj)) {
-    toast('Cannot delete — job is not Fully synced');
-    return;
-  }
-  if (!confirm('Permanently delete "' + (proj.address || 'this project') + '"?\n\nThis cannot be undone.')) return;
+  const warn = isFullySyncedToOffice(proj) ? '' : 'It does not look fully synced.\n\n';
+  if (!confirm('Permanently delete "' + (proj.address || 'this project') + '"?\n\n' + warn + 'This cannot be undone.')) return;
   for (const pin of (proj.pins||[])) {
     for (const entry of (pin.photos||[])) {
       if (isPhotoId(entry)) idbDel(entry).catch(()=>{});
@@ -1839,14 +1833,12 @@ function renderTrash() {
     const pinCount = (p.pins||[]).length;
     const canDelete = isFullySyncedToOffice(p);
     const sync = syncStatus(p);
-    const foreverBtn = canDelete
-      ? `<button class="ti-forever" onclick="deleteProjectForever('${p.id}')">Delete forever</button>`
-      : `<button class="ti-forever" disabled title="Not fully synced — restore and Sync to office first" style="opacity:.4;cursor:not-allowed">Delete locked</button>`;
+    const foreverBtn = `<button class="ti-forever" onclick="deleteProjectForever('${p.id}')">Delete forever</button>`;
     return `
       <div class="trash-item">
         <div class="ti-body">
           <div class="ti-title"><span class="ri-tag ${p.mode}">${p.mode}</span>${escapeHtml(p.address||'(no address)')}<span class="ri-badge ${canDelete ? 'sync-ok' : 'sync-stale'}">${escapeHtml(sync.label)}</span></div>
-          <div class="ti-sub">${pinCount} pin${pinCount===1?'':'s'} · ${canDelete ? ('deletes in ' + daysLeft + ' day' + (daysLeft===1?'':'s')) : 'kept until Fully synced'}</div>
+          <div class="ti-sub">${pinCount} pin${pinCount===1?'':'s'} · ${canDelete ? ('deletes in ' + daysLeft + ' day' + (daysLeft===1?'':'s')) : 'deletes in ' + daysLeft + ' day' + (daysLeft===1?'':'s') + ' · not fully synced'}</div>
         </div>
         <button class="ti-restore" onclick="restoreProject('${p.id}')">Restore</button>
         ${foreverBtn}
@@ -3883,11 +3875,7 @@ document.addEventListener('fullscreenchange', () => {
 function confirmDeleteProject() {
   closeMenu();
   if (!project) return;
-  if (!isFullySyncedToOffice(project)) {
-    toast('Sync to office first — delete only when Fully synced');
-    return;
-  }
-  if (!confirm('Move "' + project.address + '" to trash?\n\nIt will be deleted forever after 30 days. You can restore it before then.')) return;
+  if (!confirmMoveToTrash(project)) return;
   project.deletedAt = Date.now();
   store.trash = store.trash || [];
   store.trash.push(project);
@@ -7087,7 +7075,7 @@ const PARTS_README =
 // Field key is a public speed bump (also in Netlify env NLF_FIELD_KEY). Caps + daily limit are the real brake.
 const PGG_FIELD_KEY = 'pggFk_8mR2nQ7vX4wL9cH6tY1bA3';
 /** Bump when shipping a field shell Tim must verify on every phone. */
-const PGG_APP_VERSION = '2026.10.23-plan1';
+const PGG_APP_VERSION = '2026.12.15-delete1';
 const PGG_SYNC_CHUNK_BYTES = 4 * 1024 * 1024;
 
 /** Plain-English Sync / upload failures for field staff (never storage jargon). */
@@ -7924,7 +7912,7 @@ function _wireOfficeAutoSync() {
   document.addEventListener('visibilitychange', function () {
     if (document.visibilityState !== 'hidden') return;
     if (project) {
-      try { saveProject(); } catch (e) {}
+      try { save(); } catch (e) {}
     }
     if (autoSyncPreference() == null) {
       // First background: ask once, then maybe sync.

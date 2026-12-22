@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
 <title>PGG</title>
 <!-- Visible on home so Tim can verify every phone updated before storage lockdown. -->
-<meta name="pgg-app-version" content="2026.12.21-done1" />
+<meta name="pgg-app-version" content="2026.12.21-done3" />
 <link rel="manifest" href="/manifest-pgg.webmanifest?v=pgg-7" />
 <meta name="theme-color" content="#8b5e34" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -171,7 +171,7 @@
     --ok:#2f7d4f; --bad:#b8801a;
     --shadow:0 1px 3px rgba(0,0,0,.06), 0 4px 12px rgba(0,0,0,.05);
     --shadow-lg:0 8px 32px rgba(0,0,0,.10);
-  }
+    --pill-edge:#8c7e6c}
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   html,body{margin:0;padding:0;height:100%;width:100%;background:var(--bg);color:var(--ink);
     font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
@@ -442,7 +442,7 @@
   /* Save progress (top, centered) and Done (bottom right) — the two manual sync buttons. */
   .work-pill{position:absolute !important;z-index:7;display:flex !important;align-items:center;gap:8px;
     background:var(--paper);padding:9px 14px;border-radius:999px;box-shadow:var(--shadow-lg);
-    border:1px solid var(--line);font-size:14px;font-weight:600;color:var(--ink);
+    border:1.5px solid var(--pill-edge);font-size:14px;font-weight:600;color:var(--ink);
     white-space:nowrap;font-family:inherit}
   .work-pill:active{transform:scale(.97)}
   .work-pill:disabled{opacity:.6}
@@ -457,7 +457,7 @@
   .pin-picker-btn{position:absolute !important;bottom:calc(14px + var(--app-bottom-offset,0px));left:12px;
     display:flex !important;align-items:center;gap:8px;background:var(--paper);
     padding:9px 16px;border-radius:999px;box-shadow:var(--shadow-lg);
-    border:1px solid var(--line);font-size:14px;font-weight:600;color:var(--ink);
+    border:1.5px solid var(--pill-edge);font-size:14px;font-weight:600;color:var(--ink);
     z-index:7;white-space:nowrap;max-width:calc(100% - 32px);visibility:visible;opacity:1}
   .pin-picker-btn:disabled{opacity:.55}
   .pin-picker-btn:active:not(:disabled){transform:scale(.97)}
@@ -717,7 +717,7 @@
         <p id="updateAppHint" class="update-app-hint" hidden>Tap Update, then swipe the app out and open it again.</p>
       </div>
     </div>
-    <p id="homeAppVersion" class="home-app-version" aria-label="App version">App 2026.12.21-done1</p>
+    <p id="homeAppVersion" class="home-app-version" aria-label="App version">App Dec 21, 2026</p>
   </div>
 
 
@@ -7094,7 +7094,7 @@ const PARTS_README =
 // Field key is a public speed bump (also in Netlify env NLF_FIELD_KEY). Caps + daily limit are the real brake.
 const PGG_FIELD_KEY = 'pggFk_8mR2nQ7vX4wL9cH6tY1bA3';
 /** Bump when shipping a field shell Tim must verify on every phone. */
-const PGG_APP_VERSION = '2026.12.21-done1';
+const PGG_APP_VERSION = '2026.12.21-done3';
 const PGG_SYNC_CHUNK_BYTES = 4 * 1024 * 1024;
 
 /** Plain-English Sync / upload failures for field staff (never storage jargon). */
@@ -7671,28 +7671,16 @@ function projectNeedsOfficeSync(p) {
 }
 
 function _showSyncComplete(folderName, jobId, deviceName) {
-  const fromLine = deviceName
-    ? 'From: ' + deviceName + ' (shown in the office File Explorer).\n\n'
-    : '';
-  exportPanel.msg(
-    '"' + folderName + '" is in office staging.\n\n' +
-    fromLine +
-    'On a desk computer: open /office → Download package → then Delete on staging to free space. ' +
-    'Original photos and picture map — full size, same package as Export.'
-  );
+  exportPanel.msg('Synced to the office ✓\n\n' + folderName);
   return new Promise(resolve => {
     const act = exportPanel.actEl;
     if (!act) return resolve();
     act.innerHTML = '';
-    const hint = document.createElement('div');
-    hint.style.cssText = 'font-size:11px;color:var(--muted,#666);margin-bottom:10px;word-break:break-all;line-height:1.4';
-    hint.textContent = 'Job id: ' + jobId;
-    act.appendChild(hint);
-    const done = document.createElement('button');
-    done.textContent = 'Done';
-    done.style.cssText = 'width:100%;padding:12px;border:0;border-radius:10px;background:var(--accent,#7a4b2a);color:#fff;font-weight:700;font-size:15px';
-    done.onclick = () => { act.innerHTML = ''; resolve(); };
-    act.appendChild(done);
+    const ok = document.createElement('button');
+    ok.textContent = 'OK';
+    ok.style.cssText = 'width:100%;padding:12px;border:0;border-radius:10px;background:var(--accent,#7a4b2a);color:#fff;font-weight:700;font-size:15px';
+    ok.onclick = () => { act.innerHTML = ''; resolve(); };
+    act.appendChild(ok);
   });
 }
 

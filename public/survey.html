@@ -717,7 +717,7 @@
         <p id="updateAppHint" class="update-app-hint" hidden>Tap Update, then swipe the app out and open it again.</p>
       </div>
     </div>
-    <p id="homeAppVersion" class="home-app-version" aria-label="App version">App Dec 21, 2026 · v2</p>
+    <p id="homeAppVersion" class="home-app-version" aria-label="App version">App Dec 22, 2026</p>
   </div>
 
 
@@ -7322,6 +7322,21 @@ async function _uploadRawAssets(items, onStatus, manifestExtra, preferJobId, opt
   const manifestSkipped = [];
   let skippedBytes = 0;
 
+  if (topup) {
+    // Photos already in the office folder, unchanged: not part of this upload, so they are not counted either.
+    for (let ti = tasks.length - 1; ti >= 0; ti--) {
+      const t = tasks[ti];
+      if (!t.photo) continue;
+      const rec = topup.synced[_photoSyncKey(t.photo)];
+      if (rec && rec.fp === _photoFingerprint(t.photo)) {
+        recsOut[_photoSyncKey(t.photo)] = rec;
+        manifestSkipped.push({ path: rec.path, zipPath: rec.path.replace(/^files\//, ''), sizeBytes: rec.size });
+        skippedBytes += rec.size;
+        tasks.splice(ti, 1);
+      }
+    }
+  }
+
   const total = tasks.length;
   let completed = 0, next = 0, failure = null;
   let totalBytesAcc = 0;
@@ -7625,6 +7640,7 @@ async function saveProgress() {
   save();
   if (!navigator.onLine) { toast('Saved on this phone. No signal, so Sync once you are back in range.'); return; }
   if (!project.pins || !project.pins.length) { toast('No pins yet — nothing to send'); return; }
+  if (project.syncJobId && isFullySyncedToOffice(project)) { toast('Nothing new since your last sync ✓'); return; }
   const btn = document.getElementById('saveProgressPill'); if (btn) btn.disabled = true;
   try { await runOfficeSyncUpload({ silent: false, projectRef: project }); }
   finally { if (btn) btn.disabled = false; refreshAutoSyncMenuLabel(); }
@@ -7640,6 +7656,7 @@ async function doneWithJob() {
     return;
   }
   if (!project.pins || !project.pins.length) { goHome(); return; }
+  if (project.syncJobId && isFullySyncedToOffice(project)) { goHome(); toast('Done — nothing new since your last sync ✓'); return; }
   const btn = document.getElementById('doneJobPill'); if (btn) btn.disabled = true;
   let res = null;
   try { res = await runOfficeSyncUpload({ silent: false, projectRef: project }); }
